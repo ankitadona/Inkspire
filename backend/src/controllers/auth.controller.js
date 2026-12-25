@@ -1,6 +1,14 @@
 const userModel = require("../models/user.model");
 const jwt = require("jsonwebtoken");
 const bcrypt = require("bcryptjs");
+const mongoose = require("mongoose");
+
+// Returns a readable reason if the server is not set up to handle auth
+const setupProblem = () => {
+  if (!process.env.JWT_SECRET) return "Server setup error: JWT_SECRET is missing";
+  if (mongoose.connection.readyState !== 1) return "Server cannot connect to the database";
+  return null;
+};
 
 const generateToken = (id) => {
   return jwt.sign({ id }, process.env.JWT_SECRET, {
@@ -10,16 +18,22 @@ const generateToken = (id) => {
 
 async function registerUser(req, res) {
   try {
-    const { name, email, password } = req.body;
+    const { name, email, password } = req.body || {};
+
+    const problem = setupProblem();
+    if (problem) {
+      console.error(problem);
+      return res.status(503).json({ message: problem });
+    }
+
+    if (!name || !email || !password) {
+      return res.status(400).json({ message: "Please fill all the fields" });
+    }
 
     if (password.length < 8) {
       return res.status(400).json({
         message: "Password must be at least 8 characters long.",
       });
-    }
-
-    if (!name || !email || !password) {
-      return res.status(400).json({ message: "Please fill all the fields" });
     }
 
     const existingUser = await userModel.findOne({ email });
@@ -55,8 +69,14 @@ async function registerUser(req, res) {
 }
 
 async function login(req, res) {
-  const { email, password } = req.body;
+  const { email, password } = req.body || {};
   try {
+    const problem = setupProblem();
+    if (problem) {
+      console.error(problem);
+      return res.status(503).json({ message: problem });
+    }
+
     if (!email || !password) {
       return res.status(400).json({ message: "Please fill all the fields" });
     }
@@ -86,6 +106,7 @@ async function login(req, res) {
       message: "Login Successful",
     });
   } catch (err) {
+    console.error("Error during login:", err);
     res.status(500).json({ message: "Internal Server Error" });
   }
 }
